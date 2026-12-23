@@ -26,6 +26,12 @@ Before substantive work, read [Handoff/README.md](Handoff/README.md). It preserv
 - Reusable Raven components live in `ESP/components`; the reference applications and their local bootstrap live in `ESP/examples/device_communication`. Product-specific composition, Activities, Services, and configuration belong to each independent device project under `ESP/products/raven_chick`. Do not make the example bootstrap a shared product dependency.
 - Before writing, check the current branch and other people's changes. When multiple chats share a checkout, do not switch it or interfere with their work without necessity and an agreed basis.
 
+## Architecture review before every PR
+
+- Before opening **any** PR, review its complete diff against the intended base. Check A01–A14 and INV-01–07 in the [Raven specification](ESP/docs/architecture.md), the affected role and delivery contracts, and COM-01–10 for changes involving communication. Repeat the review before updating a PR when the diff or base changes. Include documentation-only changes.
+- Keep the axioms unchanged. Fix implementation conflicts at their source. If a rule itself appears to need revision, present Ilya with a separate project-wide rationale, alternatives, effects on other targets and a verification plan. The current rule remains authoritative until he explicitly accepts a separate architecture decision.
+- Include an **Architecture review** section in every PR description, even when the client skips the [template](.github/pull_request_template.md). State which revision was checked, the applicable rule IDs, evidence from the implementation and checks, deviations and limits. Explain why a change has no behavioral impact when applicable. Distinguish pre-existing gaps from regressions. Only record a completed review after doing it. Passing CI alone does not establish compliance.
+
 ## Documentation and verification
 
 - The normative architectural specification is [ESP/docs/architecture.md](ESP/docs/architecture.md). Do not adjust it to fit current code: an implementation deviation does not change the rule. The technical communication implementation is described separately in [communication-architecture.md](ESP/docs/communication-architecture.md).
