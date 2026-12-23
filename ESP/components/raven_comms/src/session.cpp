@@ -40,11 +40,11 @@ void Session::close(SessionKey key, Failure reason) {
     }
 }
 Session::State Session::snapshot() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     return state_;
 }
 bool Session::active(SessionKey key) const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     return state_.phase == Phase::Open && state_.key == key;
 }
 bool Session::acquire_io(SessionKey key) {
@@ -81,7 +81,7 @@ SendToken Session::reserve(SessionKey key, uint32_t exchange, icd::Type type, ui
     return {};
 }
 SendRecord Session::progress(SendToken token) const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     if (token.slot < state_.sends.size() && state_.sends[token.slot].generation == token.generation)
         return state_.sends[token.slot];
     SendRecord invalid{};

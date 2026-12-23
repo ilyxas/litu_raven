@@ -5,7 +5,7 @@
 namespace raven::diagnostics {
 uint64_t Journal::append(Event code, uint64_t now, icd::DeviceId device, icd::BootId boot, const char *text,
                          uint8_t severity, uint64_t source_ms) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     assert(capacity_);
     const auto length = text ? std::min<size_t>(std::strlen(text), sizeof(Record::text) - 1) : 0;
     if (sequence_) {
@@ -32,18 +32,18 @@ uint64_t Journal::append(Event code, uint64_t now, icd::DeviceId device, icd::Bo
     return sequence_;
 }
 bool Journal::read(uint64_t sequence, Record &record) const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     if (!sequence || sequence > sequence_ || sequence_ - sequence >= capacity_)
         return false;
     record = records_[(sequence - 1) % capacity_];
     return record.sequence == sequence;
 }
 uint64_t Journal::latest() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     return sequence_;
 }
 uint64_t Journal::oldest() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     return sequence_ > capacity_ ? sequence_ - capacity_ + 1 : 1;
 }
 } // namespace raven::diagnostics

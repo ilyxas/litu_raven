@@ -1,6 +1,6 @@
 #include "raven_services/peer_service.hpp"
 #include <cassert>
-#include <cstdio>
+#include <charconv>
 
 namespace raven::services {
 using namespace comms;
@@ -11,6 +11,22 @@ constexpr uint64_t hello_retry_ms = 1000;
 constexpr uint64_t heartbeat_interval_ms = 1000;
 constexpr uint64_t passive_hello_timeout_ms = 5000;
 constexpr unsigned hello_attempt_limit = 3;
+// Keep the same journal text without pulling printf and its allocation
+// paths into a static-only target. Both fields fit in ten decimal digits.
+template <size_t N> void describe(char (&text)[N], const char *event, SessionKey route) {
+    static_assert(N >= 64);
+    char *out = text;
+    const auto append = [&](const char *s) {
+        while (*s && out < text + N - 1)
+            *out++ = *s++;
+    };
+    append(event);
+    append(" slot=");
+    out = std::to_chars(out, text + N - 1, route.slot).ptr;
+    append(" generation=");
+    out = std::to_chars(out, text + N - 1, route.generation).ptr;
+    *out = 0;
+}
 void observe_written(PendingExchange &pending, const SendRecord &progress) {
     if (pending.active && !pending.has_written && progress.phase == SendPhase::Written) {
         pending.has_written = true;
@@ -209,8 +225,7 @@ void PeerService::open_slot(PeerSlot &slot, SessionKey route, uint64_t now) {
     slot = {};
     slot.route = route;
     char text[64]{};
-    std::snprintf(text, sizeof(text), "open slot=%lu generation=%lu", (unsigned long)route.slot,
-                  (unsigned long)route.generation);
+    describe(text, "open", route);
     journal_.append(Event::LinkOpened, now, 0, 0, text);
 }
 void PeerService::close_slot(PeerState::Write &state, PeerSlot &slot, Failure failure, uint64_t now) {
@@ -237,8 +252,7 @@ void PeerService::close_slot(PeerState::Write &state, PeerSlot &slot, Failure fa
         boot = peer.descriptor.boot;
     }
     char text[80]{};
-    std::snprintf(text, sizeof(text), "%s slot=%lu generation=%lu", name(failure),
-                  (unsigned long)slot.route.slot, (unsigned long)slot.route.generation);
+    describe(text, name(failure), slot.route);
     journal_.append(Event::LinkLost, now, id, boot, text, 2);
     slot.established = false;
 }

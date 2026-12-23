@@ -1,7 +1,7 @@
 #pragma once
+#include "raven_core/mutex.hpp"
 #include "raven_icd/device_protocol.hpp"
 #include <cstddef>
-#include <mutex>
 
 namespace raven::diagnostics {
 enum class Event : uint16_t {
@@ -40,7 +40,7 @@ class Journal {
   private:
     Record *records_;
     size_t capacity_;
-    mutable std::mutex mutex_;
+    mutable Mutex mutex_;
     uint64_t sequence_{};
 };
 } // namespace raven::diagnostics

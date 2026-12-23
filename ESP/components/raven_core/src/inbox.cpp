@@ -2,7 +2,7 @@
 
 namespace raven::runtime {
 bool Inbox::subscribe(uint16_t id, uint8_t size, Policy policy) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     if (size > Message{}.payload.size() || subscription_count_ == subscriptions_.size())
         return false;
     for (size_t i = 0; i < subscription_count_; ++i)
@@ -13,7 +13,7 @@ bool Inbox::subscribe(uint16_t id, uint8_t size, Policy policy) {
 }
 
 void Inbox::set_wake(Wake wake, void *context) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     wake_ = wake;
     context_ = context;
 }
@@ -22,7 +22,7 @@ Delivery Inbox::post(const Message &input) {
     Wake wake = nullptr;
     void *context = nullptr;
     {
-        std::lock_guard<std::mutex> lock(mutex_);
+        std::lock_guard<Mutex> lock(mutex_);
         Subscription *subscription = nullptr;
         for (size_t i = 0; i < subscription_count_; ++i)
             if (subscriptions_[i].id == input.id)
@@ -66,12 +66,12 @@ bool Inbox::take_slot(Message &message, Policy policy) {
 }
 
 bool Inbox::take_critical(Message &message) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     return take_slot(message, Policy::Critical);
 }
 
 bool Inbox::take_normal(Message &message) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     if ((latest_turn_ || count_ == 0) && take_slot(message, Policy::Latest)) {
         latest_turn_ = false;
         return true;
@@ -86,7 +86,7 @@ bool Inbox::take_normal(Message &message) {
 }
 
 size_t Inbox::pending() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     size_t result = count_;
     for (size_t i = 0; i < subscription_count_; ++i)
         result += subscriptions_[i].pending;

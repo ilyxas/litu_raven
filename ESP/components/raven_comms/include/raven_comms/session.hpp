@@ -1,9 +1,9 @@
 #pragma once
 #include "raven_core/dispatcher.hpp"
+#include "raven_core/mutex.hpp"
 #include "raven_icd/device_protocol.hpp"
 #include <array>
 #include <limits>
-#include <mutex>
 
 namespace raven::comms {
 struct SessionKey {
@@ -69,7 +69,7 @@ class Session {
         bool active(SessionKey key) const { return state.phase == Phase::Open && state.key == key; }
 
       private:
-        std::unique_lock<std::mutex> lock_;
+        std::lock_guard<Mutex> lock_;
 
       public:
         State &state;
@@ -92,7 +92,7 @@ class Session {
     void finish_diagnostic(SessionKey key);
 
   private:
-    mutable std::mutex mutex_;
+    mutable Mutex mutex_;
     State state_{};
 };
 
