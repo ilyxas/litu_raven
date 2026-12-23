@@ -74,10 +74,14 @@ struct Monotonic {
     uint64_t elapsed{};
     static uint64_t read(void *context) {
         auto &clock = *static_cast<Monotonic *>(context);
+        // The owner and a task posting a local point can both sample the clock.
+        taskENTER_CRITICAL();
         const uint32_t sample = xTaskGetTickCount();
         clock.elapsed += uint32_t(sample - clock.last);
         clock.last = sample;
-        return clock.elapsed;
+        const auto elapsed = clock.elapsed;
+        taskEXIT_CRITICAL();
+        return elapsed;
     }
 };
 

@@ -38,25 +38,4 @@ void Node::step() {
         link_.retire();
 }
 
-bool Node::sample(Point point) {
-    return configured_ &&
-           bus_.deliver(runtime::destination(Lights), runtime::Message::make(point_id, point.sequence, point))
-               .complete();
-}
-
-bool Node::release(Gesture gesture) {
-    // The critical slot coalesces. Never replace a pending cumulative release
-    // with an earlier gesture or an obsolete verification.
-    std::lock_guard<Mutex> guard(release_mutex_);
-    const auto state = bench_state_.read();
-    if (!configured_ || !gesture.id || state.mode != Mode::Verified ||
-        gesture.verification != state.request ||
-        (last_release_.verification == gesture.verification && last_release_.id >= gesture.id))
-        return false;
-    const auto report =
-        bus_.deliver(runtime::destination(Lights), runtime::Message::make(release_id, gesture.id, gesture));
-    if (report.complete())
-        last_release_ = gesture;
-    return report.complete();
-}
 } // namespace raven::pulsar

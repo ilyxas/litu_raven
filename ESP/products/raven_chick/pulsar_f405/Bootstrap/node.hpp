@@ -19,8 +19,8 @@ class Node final {
     const diagnostics::Journal &journal() const { return journal_; }
 
     // A local, ordered bench producer. No wire-level command bindings.
-    bool sample(Point point);
-    bool release(Gesture gesture);
+    bool sample(Point point) { return configured_ && input_.sample(point, clock_.now()); }
+    bool release(Gesture gesture) { return configured_ && input_.release(gesture); }
 
   private:
     enum Endpoint : uint8_t { Peer, Tx, Bench, Lights };
@@ -43,8 +43,7 @@ class Node final {
     PreviewService preview_{bench_state_, preview_state_};
     runtime::Executor peer_exec_{peer_, 1}, tx_exec_{tx_, 1}, bench_exec_{bench_, 1},
         preview_exec_{preview_, 1};
-    Mutex release_mutex_;
-    Gesture last_release_{};
+    PreviewInput input_{bench_state_, bus_, Lights};
     bool configured_{};
 };
 } // namespace raven::pulsar

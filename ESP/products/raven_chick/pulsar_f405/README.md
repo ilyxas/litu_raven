@@ -31,12 +31,18 @@ axis lights two neighbors. Center, release, loss of verification and expiry
 clear the lights. Values have no pin, duty, speed or thrust interpretation.
 
 A single local producer numbers gestures from 1 within each verification and
-samples from 1 within a gesture. Coordinates are in [-1000, 1000]. A point
-uses the destination's monotonic time and expires 200 ms after capture. A release
-closes all gestures up to its ID. A new gesture is required after release or
-expiry. The producer uses Latest for points and a cumulative Critical value for
-releases. An accepted post only means Inbox admission. A Diagnostic packet
-can never be interpreted as a point or a release.
+samples from 1 within a gesture. `PreviewInput` admits points and releases only
+while their verification is current and Verified. A pending probe ID grants no
+authority, even during the tick that completes its proof. Points use local,
+nondecreasing capture time from the destination clock, have coordinates in
+[-1000, 1000] and expire 200 ms after capture. An expired first point also
+requires a new gesture, even if it was never displayed.
+
+Validation and ordering checks precede replacement in Latest. Releases use a
+cumulative Critical slot and close all gestures up to their ID. The owner
+checks verification and expiry again when servicing the Inbox. An accepted
+post only means Inbox admission. No Diagnostic packet can become a point or
+release.
 
 ## Build and exercise the Cortex-M4 image
 

@@ -9,6 +9,7 @@ struct BenchSnapshot {
     Mode mode{Mode::Waiting};
     uint32_t request{};
     uint64_t round_trip_ms{};
+    uint64_t verified_at{};
     bool measured{};
 };
 

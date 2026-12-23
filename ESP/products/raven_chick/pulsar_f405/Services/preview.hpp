@@ -14,6 +14,25 @@ struct Point {
     uint64_t captured_ms{}; // local monotonic time in the simulator
     int16_t x{}, y{};
 };
+
+// Typed admission for the local producer. The cursors protect pending Inbox
+// replacements. Only PreviewService can change the displayed state.
+class PreviewInput final {
+  public:
+    PreviewInput(const BenchState &bench, const runtime::Dispatcher &bus, uint8_t endpoint)
+        : bench_(bench), bus_(bus), target_(runtime::destination(endpoint)) {}
+    bool sample(const Point &point, uint64_t now);
+    bool release(Gesture gesture);
+
+  private:
+    const BenchState &bench_;
+    const runtime::Dispatcher &bus_;
+    const runtime::DestinationMask target_;
+    Mutex mutex_;
+    Point last_{};
+    Gesture released_{};
+};
+
 struct Preview {
     std::array<uint16_t, 4> lights{}; // NW, NE, SE, SW. No motor numbering.
     Gesture gesture{};
@@ -45,11 +64,10 @@ class PreviewService final : public runtime::Service {
     void on_message(const runtime::Message &message, uint64_t now) override;
 
   private:
-    void synchronize(uint64_t now);
+    BenchSnapshot synchronize(uint64_t now);
     void end(uint32_t id);
     const BenchState &bench_;
     PreviewState &state_;
-    uint64_t verified_since_{};
     uint32_t verification_{}, closed_{};
 };
 } // namespace raven::pulsar

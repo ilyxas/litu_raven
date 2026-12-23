@@ -110,7 +110,7 @@ void handshake() {
     mismatch.exchange = reply.exchange;
     mismatch.body.set(heartbeat);
     f.send(mismatch);
-    f.sample({f.node.bench().request, 1}, 1);
+    require(!f.node.sample({{f.node.bench().request, 1}, 1, f.wire.now, 0, 0}), "unverified admission");
     f.advance();
     f.off();
     require(f.node.bench().mode == Mode::Probing && f.wire.to_mc.empty(), "false success");
@@ -122,28 +122,70 @@ void handshake() {
     require(f.node.stats().ignored == 1, "diagnostic treated as input");
 }
 
+void proof_boundary() {
+    Fixture f;
+    const auto reply = f.begin();
+    const Gesture g{f.node.bench().request, 1};
+    f.wire.chunk = 64;
+    const auto captured = f.wire.now;
+    const auto admitted = f.node.sample({g, 1, captured, 700, 700});
+    const auto released = f.node.release(g);
+    f.send(reply);
+    require(f.node.bench().mode == Mode::Verified && f.wire.now == captured + 1, "proof timing");
+    f.off();
+    require(!admitted && !released, "contact admitted while probing");
+    // The same timestamp is legitimate after the proof. A stricter timestamp
+    // comparison alone would break this case.
+    Gesture next{g.verification, 2};
+    require(f.node.sample({next, 1, captured, 700, 700}), "same-tick verified contact lost");
+    f.advance();
+    require(f.node.preview().lights[1] == 700, "valid post-proof contact rejected");
+}
+
+void latest_admission() {
+    Fixture f;
+    const auto g = f.verify(f.begin());
+    f.sample(g, 1);
+    f.advance();
+    f.sample(g, 3, 0, 0);
+    const auto now = f.wire.now;
+    require(!f.node.sample({g, 2, now, 700, -700}) && !f.node.sample({g, 3, now, 700, 700}) &&
+                !f.node.sample({g, 4, now, 1001, 0}) && !f.node.sample({g, 4, now, 0, -1001}) &&
+                !f.node.sample({g, 4, now + 1, 1, 1}) && !f.node.sample({g, 4, now - 1, 1, 1}) &&
+                !f.node.sample({{g.verification, 2}, 0, now, 0, 0}),
+            "invalid update displaced the pending center");
+    f.advance();
+    require(f.node.preview().sequence == 3 && f.node.preview().lights == std::array<uint16_t, 4>{},
+            "lost latest point");
+    const Gesture next{g.verification, 2};
+    f.sample(next, 1, -700, 700);
+    require(!f.node.sample({g, 5, f.wire.now, 700, 700}) && f.node.release(g), "stale gesture ordering");
+    f.advance();
+    require(f.node.preview().lights[0] == 700, "earlier release erased the new gesture");
+}
+
 void preview() {
     Fixture f;
     const auto g = f.verify(f.begin());
-    require(f.node.sample({g, 1, 0, 400, 0}), "early sample admission");
+    require(!f.node.sample({g, 1, 0, 400, 0}), "pre-verification capture");
     f.advance();
     f.off();
     f.sample(g, 1);
     f.sample(g, 2, -500, 500);
     f.advance();
     require(f.node.preview().lights == std::array<uint16_t, 4>{500, 0, 0, 0}, "Latest or NW");
-    f.sample(g, 1);
+    require(!f.node.sample({g, 1, f.wire.now, 700, 700}), "out-of-order admission");
     f.advance();
     require(f.node.preview().sequence == 2, "out-of-order point");
     f.sample(g, 3);
     require(f.node.release(g), "release admission");
     f.advance();
     f.off();
-    f.sample(g, 4);
+    require(!f.node.sample({g, 4, f.wire.now, 700, 700}), "released gesture readmitted");
     f.advance();
     f.off();
     Gesture next{g.verification, 2};
-    f.sample(next, 1, 1001);
+    require(!f.node.sample({next, 1, f.wire.now, 1001, 0}), "out-of-range coordinate");
     f.advance();
     f.off();
     f.sample(next, 2, 0, -800);
@@ -151,7 +193,7 @@ void preview() {
     require(f.node.preview().lights == std::array<uint16_t, 4>{0, 0, 400, 400}, "lease too short");
     f.advance();
     f.off();
-    f.sample(next, 3);
+    require(!f.node.sample({next, 3, f.wire.now, 400, 0}), "expired active gesture");
     f.advance();
     f.off();
     ++next.id;
@@ -159,10 +201,17 @@ void preview() {
     f.wire.now += 200;
     f.advance();
     f.off();
-    require(f.node.sample({next, 2, f.wire.now + 1, 400, 0}), "sample");
+    require(!f.node.sample({next, 2, f.wire.now, 400, 0}), "expired pending gesture");
     f.advance();
     f.off();
-    f.sample(next, 3);
+    ++next.id;
+    f.sample(next, 1);
+    f.wire.now += 200;
+    require(!f.node.sample({next, 2, f.wire.now, 400, 0}), "replaced expired point before owner turn");
+    f.advance();
+    f.off();
+    ++next.id;
+    f.sample(next, 1);
     require(f.node.release(next) && !f.node.release(g), "release regressed before dispatch");
     f.advance();
     f.off();
@@ -183,13 +232,11 @@ void reconnect() {
     require(f.tag != old && next.verification != g.verification, "reused verification");
     const uint8_t invalid[] = {1, 2};
     f.wire.inject(old, invalid, 2);
-    f.sample(g, 2);
-    f.advance(2);
-    f.off();
-    require(f.node.stats().stale == 1 && f.node.bench().mode == Mode::Verified, "old session data");
     f.sample(next, 1);
-    f.advance();
-    require(f.node.preview().gesture.id, "new verification rejected");
+    require(!f.node.sample({g, 2, f.wire.now, 20, 30}), "old verification readmitted");
+    f.advance(2);
+    require(f.node.stats().stale == 1 && f.node.bench().mode == Mode::Verified, "old session data");
+    require(f.node.preview().gesture.verification == next.verification, "new verification rejected");
     f.wire.inject(f.tag, invalid, 2);
     f.advance(2);
     f.off();
@@ -266,6 +313,8 @@ void timeouts() {
 
 int main() {
     using namespace raven::pulsar::model;
+    proof_boundary();
+    latest_admission();
     handshake();
     preview();
     reconnect();

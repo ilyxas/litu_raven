@@ -48,6 +48,8 @@ void BenchActivity::on_message(const runtime::Message &message, uint64_t now) {
         result.request != status.request || result.request != message.request)
         return;
     status.mode = result.outcome == Outcome::Succeeded && result.has_elapsed ? Mode::Verified : Mode::Failed;
+    if (status.mode == Mode::Verified)
+        status.verified_at = now;
     retry_at_ = now + 1000;
     status.measured = result.has_elapsed;
     status.round_trip_ms = result.elapsed_ms;
