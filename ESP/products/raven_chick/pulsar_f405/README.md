@@ -74,6 +74,21 @@ code and a separately written MC codec. It checks for unexpected peripheral
 writes and stale data following an overrun. It cannot validate actual baud,
 electrical levels, interrupt timing, FPU context stacking or board revision.
 
+After both builds, run the [link fixture](Tests/link_bench.py) to pair the
+native MC with the emulated ARM image. Only the MC process is restarted.
+
+```sh
+build/pulsar-venv/bin/python -B "$P/Tests/link_bench.py" build/arm/pulsar_f405.bin build/model/pulsar_mc_fixture
+```
+
+The fixture budgets bytes independently in both directions, observes real
+Raven responses, disconnects the MC, waits for a fresh beacon and replays
+the previous Hello. It then requires verification with a new MC passing
+only two or three bytes per tick. No USB port or radio is opened.
+Discovery can take several seconds after silence. This session timeout is
+independent of the 200 ms local preview lifetime. Neither defines a motor
+safety policy.
+
 ## Bench wiring
 
 Board reference [SPEEDYBEEF405AIO](https://github.com/betaflight/config/blob/master/configs/SPBE/SPEEDYBEEF405AIO/config.h).

@@ -51,6 +51,11 @@ jobs:
             exit 1
           fi
           python "$PRODUCT/Tests/arm_bench.py" build/arm/pulsar_f405.bin
+      - name: Connect a native Raven MC to the running ARM image and break the link
+        run: |
+          cmake -S "$PRODUCT" -B build/peer -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build/peer --target pulsar_mc_fixture --parallel 2
+          python -B "$PRODUCT/Tests/link_bench.py" build/arm/pulsar_f405.bin build/peer/pulsar_mc_fixture
       - uses: actions/upload-artifact@v4
         with:
           name: pulsar-f405-bench

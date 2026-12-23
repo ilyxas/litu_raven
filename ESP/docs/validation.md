@@ -317,6 +317,10 @@ the return-path probe and exercises local light expiry and release.
 The ARM fixture uses the generated binary and an independent wire codec.
 It boots FreeRTOS, injects UART bytes through USART3 interrupts, checks the
 verification report, forces an overrun and replays an obsolete frame.
+The link fixture connects the native C++ MC to the emulated ARM binary,
+checks bidirectional heartbeats and drops the MC without a UART error.
+The same running F405 must resume discovery, ignore the old Hello and
+establish a new session with a fresh MC on a fragmented byte stream.
 
 At `c31bf98`, the Linux host passed the three F405 tests and the four existing
 Raven tests both normally and with ASan/UBSan. With xPack Arm GCC 15.2.1-1.1,
