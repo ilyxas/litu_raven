@@ -65,6 +65,7 @@ struct Fixture {
         advance(2);
         const auto id = expect(Type::HelloResponse).body.get<icd::Hello>().device;
         require(id.device == 405 && id.role == icd::Role::Node && id.boot == 0x7d7e, "wrong identity");
+        require(id.capabilities & icd::peer_exchange_capability, "missing peer exchange");
         require(node.bench().mode == Mode::Probing, "Hello cannot prove the return path");
         const auto probe = expect(Type::KeepAliveRequest);
         Packet reply{Type::KeepAliveResponse, false, probe.exchange};

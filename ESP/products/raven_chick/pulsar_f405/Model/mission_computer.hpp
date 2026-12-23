@@ -6,7 +6,12 @@
 namespace raven::pulsar::model {
 class MissionComputer final : public comms::PacketWriter {
   public:
-    explicit MissionComputer(Wire &wire) : wire_(wire) {
+    explicit MissionComputer(Wire &wire, icd::BootId boot = 99)
+        : wire_(wire),
+          state_({42, boot, icd::peer_exchange_capability, icd::version, icd::Role::MissionComputer,
+                  icd::Readiness::Ready, 0, icd::Reason::None, "Bench MC"},
+                 &record_, 1, &session_, 1) {
+        require(boot != 0, "missing MC boot identity");
         session_.configure(0, 1);
         require(bus_.bind(0, peer_.inbox) && bus_.bind(1, tx_.inbox), "MC bindings");
     }
@@ -66,12 +71,7 @@ class MissionComputer final : public comms::PacketWriter {
     diagnostics::Journal journal_{events_, 4};
     services::PeerRecord record_{};
     services::PeerSlot slot_{};
-    services::PeerState state_{{42, 99, 0, icd::version, icd::Role::MissionComputer, icd::Readiness::Ready, 0,
-                                icd::Reason::None, "Bench MC"},
-                               &record_,
-                               1,
-                               &session_,
-                               1};
+    services::PeerState state_;
     services::PeerService peer_{
         port_,  bus_,     state_, wire_.clock(),
         &slot_, journal_, 2,      {[](void *, uint32_t) { require(false, "unexpected MC probe"); }, nullptr}};

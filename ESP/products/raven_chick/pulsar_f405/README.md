@@ -87,10 +87,11 @@ native MC with the emulated ARM image. Only the MC process is restarted.
 build/pulsar-venv/bin/python -B "$P/Tests/link_bench.py" build/arm/pulsar_f405.bin build/model/pulsar_mc_fixture
 ```
 
-The fixture budgets bytes independently in both directions, observes real
-Raven responses, disconnects the MC, waits for a fresh beacon and replays
-the previous Hello. It then requires verification with a new MC passing
-only two or three bytes per tick. No USB port or radio is opened.
+The fixture limits USART3 TX interrupts as well as delivery to the board,
+observes real Raven responses, disconnects the MC, waits for a fresh beacon and
+replays the previous Hello. It then requires verification with the same MC
+device ID, a new boot ID and only two or three bytes per tick. It reads the
+peer-exchange capability from both Hello packets. No USB port or radio is opened.
 Discovery can take several seconds after silence. This session timeout is
 independent of the 200 ms local preview lifetime. Neither defines a motor
 safety policy.
@@ -141,12 +142,14 @@ tag 0x0102030405060708 a complete beacon is `7E 01 02 03 04 05 06 07 08 47 92 7E
    echoes this nonzero tag on every frame. Use a new MC session for a new tag.
    The tag rejects previous sessions. It does not authenticate the sender.
 2. Send one [ICD v1](../../../components/raven_icd/include/raven_icd/device_protocol.hpp)
-   HelloRequest as a payload, with an MC identity, boot ID, Ready status,
+   HelloRequest as a payload, with an MC identity, boot ID, capability bit 0, Ready status,
    nonzero exchange and ACK requested. Check the Receipt **and** HelloResponse.
 3. Respond to the F405 KeepAliveRequest with a Ready KeepAliveResponse echoing
    its exchange and origin. A successful probe produces a best-effort Diagnostic,
    code `0x0405`, with text `Pulsar F405: link verified`. Continue answering
    heartbeats. A missing report alone does not establish link failure.
+   A bound peer's NotReady status revokes verification and clears the lights.
+   After a correlated Ready heartbeat the node requires a new probe and gesture.
 4. Check recovery by breaking the UART data path. The normal peer timeout or a
    UART fault retires the old generation. Wait for the next beacon before
    reconnecting. Verify that frames with the old tag have no effect.

@@ -78,6 +78,10 @@ the bench. The watch, a physical ESP32-S3 MC, the IMU, ESCs and motors are outsi
 this step. Do not infer that any board has been connected or flashed from an
 emulator run. The bench uses separate USB power, independent of the LiPo input.
 
+For every pull request, follow the [architecture review rule](../AGENTS.md#architecture-review-before-every-pr).
+Record the actual evidence in the PR. Bring any proposed change to an axiom to
+Ilya separately with project-wide justification.
+
 ## Completed stage — RavenChick product structure
 
 Device communication reached `main` through PR #4 into `dev_rnd` and PR #5 into `main`

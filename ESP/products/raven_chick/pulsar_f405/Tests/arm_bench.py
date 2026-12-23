@@ -253,6 +253,7 @@ def check(image):
     reply_tag, reply = unpack(b.drain())
     assert reply_tag == tag and len(reply) == 56
     assert struct.unpack_from(">BBHI", reply) == (1, 0, 2, 42)
+    assert int.from_bytes(reply[24:26], "big") & 1
     assert reply[27:29] == b"\x02\x01" and reply[32:48].rstrip(b"\0") == b"Pulsar F405"
     b.tick()
     probe_tag, probe = unpack(b.drain())

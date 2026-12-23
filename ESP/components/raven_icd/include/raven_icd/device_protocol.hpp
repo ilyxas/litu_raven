@@ -8,6 +8,7 @@
 namespace raven::icd {
 // Device language, independent of Raven inboxes, RTOS and byte transports.
 constexpr uint8_t version = 1;
+constexpr uint16_t peer_exchange_capability = 1u << 0;
 constexpr size_t max_packet = 64, header_size = 8;
 using DeviceId = uint64_t;
 using BootId = uint64_t;

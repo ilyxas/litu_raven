@@ -3,7 +3,14 @@
 namespace raven::pulsar {
 namespace {
 icd::DeviceDescriptor identity(icd::DeviceId device, icd::BootId boot) {
-    return {device,       boot, 0, icd::version, icd::Role::Node, icd::Readiness::Ready, 0, icd::Reason::None,
+    return {device,
+            boot,
+            icd::peer_exchange_capability,
+            icd::version,
+            icd::Role::Node,
+            icd::Readiness::Ready,
+            0,
+            icd::Reason::None,
             "Pulsar F405"};
 }
 } // namespace

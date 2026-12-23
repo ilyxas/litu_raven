@@ -331,6 +331,20 @@ SRAM, including the 4,096-byte main stack reservation. Both Debug and MinSizeRel
 images passed the ARM fixture. The cached-source and fresh-source MinSizeRel
 binary images were byte-identical.
 
+After the PR #7 review, both ARM profiles passed the paced USART3 and
+two-peer fixtures. The MC restarted with the same device ID and a different
+boot ID. The MinSizeRel build used 23,928 bytes of Flash and 24,560 bytes
+of static SRAM including MSP. The host suite covers same-tick proof and
+release, invalid Latest replacements, expiry in the Inbox and recovery from
+NotReady. The SDK-independent tests also passed with ASan and UBSan on Linux.
+
+The ARM pressure fixture limits TX interrupts to 11 or 12 bytes per tick.
+With the scripted burst of 18 acknowledged KeepAlive requests, 36 mandatory
+replies arrived intact, the optional report was skipped and the next request
+succeeded on the same tag. Delaying the proof response one tick allowed the
+report to fit. At 19 requests a mandatory reply no longer fit and discovery
+restarted on a new tag. These counts depend on frame stuffing and timing.
+
 The static memory figures in the linker map include the task stacks.
 They do not measure peak stack consumption, latency, electrical integrity or
 physical outputs. No hardware was connected or flashed for this verification.

@@ -48,7 +48,7 @@ icd::DeviceDescriptor identity() {
     d.role = mission_computer ? icd::Role::MissionComputer : icd::Role::Node;
     d.readiness = icd::Readiness::Ready;
     d.reason = icd::Reason::None;
-    d.capabilities = 1;
+    d.capabilities = icd::peer_exchange_capability;
     std::snprintf(d.name, sizeof(d.name), "%s-%04X", mission_computer ? "mc" : "node",
                   unsigned(d.device & 0xffff));
     return d;
