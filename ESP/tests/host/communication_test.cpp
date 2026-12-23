@@ -284,6 +284,34 @@ void exchange() {
     CHECK(p.mc.sink.results == 1 && p.mc.sink.last.outcome == services::Outcome::Succeeded);
     CHECK(p.mc.sink.last.console_generation == 4 && p.mc.sink.last.request == 5);
 }
+void readiness_updates() {
+    Pair pair;
+    pair.ready();
+    auto &node = pair.node;
+    services::PeerRecord peer{};
+    const auto post = [&](icd::Packet packet) {
+        CHECK(node.port.receive(node.key, packet, node.now) == comms::Post::Accepted);
+        node.service_executor.step(node.now);
+        CHECK(node.state.peer(0, peer));
+    };
+    icd::Packet hello{icd::Type::HelloRequest, true, 91};
+    icd::Hello descriptor{pair.mc.state.identity(), 222};
+    descriptor.device.readiness = icd::Readiness::NotReady;
+    descriptor.device.reason = icd::Reason::Initializing;
+    ++descriptor.device.boot;
+    hello.body.set(descriptor);
+    post(hello);
+    CHECK(peer.status == services::PeerStatus::Ready); // conflicting boot cannot revoke a live peer
+    --descriptor.device.boot;
+    hello.body.set(descriptor);
+    post(hello);
+    CHECK(peer.status == services::PeerStatus::NotReady &&
+          peer.descriptor.reason == icd::Reason::Initializing);
+    hello.body.set(icd::Hello{pair.mc.state.identity(), 230});
+    post(hello);
+    CHECK(peer.status == services::PeerStatus::NotReady); // a replay cannot restore readiness
+    CHECK(node.session.active(node.key));
+}
 void timing() {
     Device mc(icd::Role::MissionComputer, 1);
     mc.link.drop = true;
@@ -823,6 +851,7 @@ int main() {
     core();
     framing();
     exchange();
+    readiness_updates();
     timing();
     response_before_written();
     stale_generation();
@@ -841,5 +870,5 @@ int main() {
     probe_rtt_without_tick();
     probe_rtt_before_written();
     response_deadline_without_tick();
-    std::puts("PASS 22 communication scenarios");
+    std::puts("PASS 23 communication scenarios");
 }

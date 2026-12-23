@@ -263,6 +263,40 @@ void dropped_proof() {
     require(f.node.stats().opened == 1, "healthy session torn down");
 }
 
+void readiness_loss() {
+    Fixture f;
+    const auto g = f.verify(f.begin());
+    f.sample(g, 1);
+    f.advance();
+    require(f.node.preview().gesture.id == g.id, "no point before readiness loss");
+    Packet request{Type::KeepAliveRequest, false, 99};
+    request.body.set(icd::Heartbeat{10, 10, icd::Reason::Initializing, icd::Readiness::NotReady, 0});
+    f.send(request);
+    f.expect(Type::KeepAliveResponse);
+    f.off();
+    require(f.node.bench().mode == Mode::Waiting && f.node.stats().opened == 1,
+            "NotReady must revoke verification without closing the link");
+    ++request.exchange;
+    request.body.set(icd::Heartbeat{11, 11, icd::Reason::None, icd::Readiness::Ready, 0});
+    f.send(request);
+    f.expect(Type::KeepAliveResponse);
+    require(f.node.bench().mode == Mode::Waiting, "unsolicited Ready restored verification");
+    f.advance(1000);
+    auto recovery = f.expect(Type::KeepAliveRequest);
+    recovery.type = Type::KeepAliveResponse;
+    f.send(recovery);
+    f.advance(2);
+    require(f.node.bench().mode == Mode::Probing, "fresh proof missing");
+    auto proof = f.expect(Type::KeepAliveRequest);
+    proof.type = Type::KeepAliveResponse;
+    const auto fresh = f.verify(proof);
+    require(fresh.verification != g.verification && !f.node.sample({g, 2, f.wire.now, 1, 1}),
+            "old gesture survived loss of readiness");
+    f.sample(fresh, 1);
+    f.advance();
+    require(f.node.preview().lights[1] == 700 && f.node.stats().opened == 1, "recovery failed");
+}
+
 void diagnostic_pressure() {
     for (auto result : {Uart::Write::Full, Uart::Write::Fault}) {
         Fixture f;
@@ -319,6 +353,7 @@ int main() {
     preview();
     reconnect();
     dropped_proof();
+    readiness_loss();
     diagnostic_pressure();
     timeouts();
 }

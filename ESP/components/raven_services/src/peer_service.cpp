@@ -59,7 +59,10 @@ bool PeerService::register_peer(PeerState::Write &state, PeerSlot &slot,
     // Identity of an established transport binding is immutable.
     if (slot.established) {
         const auto &old = state.record(slot.peer_index).descriptor;
-        return old.device == descriptor.device && old.boot == descriptor.boot;
+        if (old.device != descriptor.device || old.boot != descriptor.boot || old.role != descriptor.role)
+            return false;
+        observe_request(state, slot, descriptor.readiness, descriptor.reason, now);
+        return true;
     }
     size_t selected = SIZE_MAX;
     for (size_t i = 0; i < state.capacity(); ++i) {
@@ -89,6 +92,15 @@ bool PeerService::register_peer(PeerState::Write &state, PeerSlot &slot,
     slot.next_heartbeat = now + heartbeat_interval_ms;
     readiness(state, slot, descriptor.readiness, descriptor.reason, now);
     return true;
+}
+void PeerService::observe_request(PeerState::Write &state, PeerSlot &slot, icd::Readiness ready,
+                                  icd::Reason reason, uint64_t now) {
+    // A bound peer can withdraw readiness immediately. Only a correlated
+    // response can restore it, even if an earlier Ready request is replayed.
+    if (ready == icd::Readiness::Ready)
+        state.record(slot.peer_index).last_seen = now;
+    else
+        readiness(state, slot, ready, reason, now);
 }
 void PeerService::readiness(PeerState::Write &state, PeerSlot &slot, icd::Readiness ready, icd::Reason reason,
                             uint64_t now) {
@@ -371,10 +383,11 @@ void PeerService::on_message(const runtime::Message &message, uint64_t) {
             } else {
                 response.type = icd::Type::KeepAliveResponse;
                 response.exchange = message.request;
-                response.body.set(icd::Heartbeat{input.body.get<icd::Heartbeat>().origin_ms, now,
-                                                 state_.identity().reason, state_.identity().readiness, 0});
+                const auto heartbeat = input.body.get<icd::Heartbeat>();
+                response.body.set(icd::Heartbeat{heartbeat.origin_ms, now, state_.identity().reason,
+                                                 state_.identity().readiness, 0});
                 reply = true;
-                state.record(slot.peer_index).last_seen = now;
+                observe_request(state, slot, heartbeat.readiness, heartbeat.reason, now);
             }
         } else {
             PendingExchange *match = nullptr;

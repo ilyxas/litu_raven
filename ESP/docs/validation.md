@@ -26,7 +26,9 @@ at most one optional diagnostic; SDK Log V1/V2 fragments; transport-independent 
 full logs text. Five additional regressions cover per-ticket failure reasons across
 session retirement, mandatory probe-result backpressure (completion/unknown peer/busy),
 RTT without a tick, RTT unavailable before Written, and the response deadline without
-a tick: 22 scenarios in this executable.
+a tick. A further scenario covers readiness withdrawal by a bound peer, conflicting
+boot IDs and replayed Ready requests. The diagnostic test also distinguishes
+atomic capacity refusal from a failed write. Total of 23 communication scenarios.
 
 The `service_contract_test` executable adds three scenarios: independent State snapshots
 across close/reuse, concurrent snapshot consistency, and DiagnosticsService using State
@@ -44,7 +46,7 @@ On Linux, `tcp_receive_test` compiles the production TCP channel and RX loop wit
 thin SDK stubs and POSIX sockets. Two scenarios cover a real receive timeout,
 injected retryable/fatal errno values, EOF, partial-frame expiry, I/O lease release,
 peer retirement, and generation reuse. FreeRTOS scheduling and actual lwIP behavior
-are verified separately on hardware. Total: 27 scenarios on Windows, 29 on Linux.
+are verified separately on hardware. The suite defines 28 scenarios on Windows and 30 on Linux.
 
 `RAVEN_TCP_BOARD_PROBE=y` in a **node test build** replaces the ordinary composition with a test client.
 `RAVEN_VALIDATION_MONITOR=y` adds UART snapshots every 10 seconds and an additional task with a
