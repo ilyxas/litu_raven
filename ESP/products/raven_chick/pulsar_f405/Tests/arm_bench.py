@@ -147,10 +147,10 @@ class Board:
         self.put(UART, 0)
         self.tick()
 
-    def drain(self):
+    def drain(self, limit=None):
         self.output.clear()
-        while self.get(UART + 12) & 0x80:
-            assert len(self.output) < 512
+        while self.get(UART + 12) & 0x80 and (limit is None or len(self.output) < limit):
+            assert len(self.output) < 511
             self.serial_irq(0x80)
         self.put(UART, 0)
         return bytes(self.output)
@@ -168,6 +168,71 @@ def unpack(data):
     raw = data[1:-1].replace(b"}^", b"~").replace(b"}]", b"}")
     assert len(raw) >= 10 and binascii.crc_hqx(raw, 0xFFFF) == 0
     return raw[:8], raw[8:-2]
+
+
+def budget(tick):
+    """115200 8N1 at 1 kHz, independently in each direction."""
+    return (tick + 1) * 288 // 25 - tick * 288 // 25
+
+
+def pressure(image, count, pause=False):
+    """Limit TX interrupts themselves so that queued replies stay in the firmware ring."""
+    board = Board(image)
+    tick = 0
+    stream = bytearray()
+
+    def run(data, ticks):
+        nonlocal tick
+        result = bytearray()
+        stream.extend(data)
+        for _ in range(ticks):
+            capacity = budget(tick)
+            result.extend(board.drain(capacity))
+            board.receive(stream[:capacity])
+            del stream[:capacity]
+            tick += 1
+        return bytes(result)
+
+    tag, beacon = unpack(run(b"", 3))
+    assert not beacon
+    hello = struct.pack(">BBHIQQHBBBBH16sQ", 1, 1, 1, 42, 9, 10, 1, 1, 1, 1, 0, 0, b"mc", 3)
+    initial = run(frame(tag, hello), 25)
+    packets = [unpack(b"~" + part + b"~")[1] for part in initial[1:-1].split(b"~~")]
+    assert [p[3] for p in packets] == [5, 2, 3]
+    request, origin = struct.unpack_from(">IQ", packets[-1], 4)
+    response = frame(tag, struct.pack(">BBHIQQHBB", 1, 0, 4, request, origin, 100, 0, 1, 0))
+    # Incoming KeepAlive requests can ask for both a Receipt and a Response.
+    for i in range(count):
+        payload = struct.pack(">BBHIQQHBB", 1, 1, 3, 1000 + i, 50 + i, 50 + i, 0, 1, 0)
+        stream.extend(frame(tag, payload))
+    result = bytearray()
+    if pause:
+        while stream:
+            result.extend(run(b"", 1))
+        result.extend(run(b"", 1))
+    result.extend(run(response, 130))
+    assert not stream
+    if count == 19:
+        # A mandatory reply no longer fits. The tail can be truncated on close.
+        new_tag, beacon = unpack(bytes(result[result.rfind(b"~", 0, -1):]))
+        assert not beacon and any(new_tag) and new_tag != tag
+        return
+    # A full ring may drop the report alone. Check every mandatory reply on the wire.
+    assert result[:1] == result[-1:] == b"~"
+    replies = [unpack(b"~" + part + b"~") for part in result[1:-1].split(b"~~")]
+    expect_report = count == 17 or pause
+    assert len(replies) == 2 * count + int(expect_report)
+    assert all(key == tag for key, _ in replies)
+    for i in range(count):
+        receipt, reply = replies[2 * i][1], replies[2 * i + 1][1]
+        assert receipt == struct.pack(">BBHIHBB", 1, 0, 5, 1000 + i, 3, 0, 0)
+        assert len(reply) == 28 and struct.unpack_from(">BBHIQ", reply) == (1, 0, 4, 1000 + i, 50 + i)
+    if expect_report:
+        assert replies[-1][1][3] == 6
+    # Prove that the original generation still handles a fresh request.
+    probe = frame(tag, struct.pack(">BBHIQQHBB", 1, 0, 3, 2000, 200, 200, 0, 1, 0))
+    key, reply = unpack(run(probe, 12))
+    assert key == tag and struct.unpack_from(">BBHIQ", reply) == (1, 0, 4, 2000, 200)
 
 
 def check(image):
@@ -213,4 +278,8 @@ def check(image):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run without -O so fixture assertions stay enabled")
-    check(Path(sys.argv[1]).read_bytes())
+    image = Path(sys.argv[1]).read_bytes()
+    check(image)
+    for n, pause in ((17, False), (18, False), (18, True), (19, False)):
+        pressure(image, n, pause)
+    print("ARM paced TX passed optional report loss, mandatory overflow and continued exchange")

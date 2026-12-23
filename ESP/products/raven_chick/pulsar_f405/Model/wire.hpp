@@ -14,7 +14,8 @@ struct Wire final : Uart {
     std::deque<uint8_t> to_node, to_mc;
     uint64_t now{};
     size_t chunk{11}; // Deliberate fragmentation. No real-time claim.
-    bool fault{}, blocked{};
+    bool fault{};
+    Write write_result{Write::Accepted};
 
     comms::Clock clock() {
         return {[](void *ctx) { return static_cast<Wire *>(ctx)->now; }, this};
@@ -28,11 +29,10 @@ struct Wire final : Uart {
         }
         return !fault;
     }
-    bool write(const uint8_t *data, size_t count) override {
-        if (blocked)
-            return false;
-        to_mc.insert(to_mc.end(), data, data + count);
-        return true;
+    Write write(const uint8_t *data, size_t count) override {
+        if (write_result == Write::Accepted)
+            to_mc.insert(to_mc.end(), data, data + count);
+        return write_result;
     }
     void discard() override {
         to_node.clear();

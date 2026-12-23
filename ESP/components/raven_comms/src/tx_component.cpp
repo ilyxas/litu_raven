@@ -26,8 +26,12 @@ void TxComponent::on_message(const runtime::Message &message, uint64_t) {
     const auto failure =
         size ? writer_.write_packet(value.route, bytes_.data(), size, deadline) : Failure::Protocol;
     session_.finish(value.ticket, value.route, clock_.now(), failure);
-    if (packet.type == icd::Type::Diagnostic)
-        session_.finish_diagnostic(value.route);
+    if (packet.type == icd::Type::Diagnostic) {
+        session_.finish_diagnostic(value.route, failure);
+        // Only an optional, wholly unaccepted frame can be skipped safely.
+        if (failure == Failure::LocalFull)
+            return;
+    }
     if (failure != Failure::None)
         session_.close(value.route, failure);
 }

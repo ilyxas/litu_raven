@@ -582,6 +582,7 @@ void diagnostic_bound() {
     event.type = icd::Type::Diagnostic;
     CHECK(d.port.send(d.key, event) == comms::Post::Accepted);
     CHECK(d.port.send(d.key, event) == comms::Post::Full);
+    CHECK(d.session.snapshot().diagnostic_drops == 1);
     icd::Packet ack{};
     ack.type = icd::Type::Receipt;
     ack.exchange = 8;
@@ -589,7 +590,23 @@ void diagnostic_bound() {
     CHECK(d.port.send(d.key, ack) == comms::Post::Accepted);
     d.tx_executor.step(d.now);
     CHECK(d.port.send(d.key, event) == comms::Post::Accepted);
-    CHECK(d.tx.inbox.pending() == 2); // optional traffic leaves room for receipts
+    CHECK(d.tx.inbox.pending() == 2);           // optional traffic leaves room for receipts
+    d.tx_executor.step(d.now);                  // receipt
+    d.link.failure = comms::Failure::LocalFull; // zero bytes admitted
+    d.tx_executor.step(d.now);
+    CHECK(d.session.active(d.key) && !d.session.snapshot().diagnostic_pending);
+    CHECK(d.session.snapshot().diagnostic_drops == 2);
+    CHECK(d.port.send(d.key, event) == comms::Post::Accepted);
+    d.link.failure = comms::Failure::WriteError;
+    d.tx_executor.step(d.now);
+    CHECK(!d.session.active(d.key) && d.session.snapshot().failure == comms::Failure::WriteError);
+
+    Device overloaded(icd::Role::Node, 5);
+    overloaded.link.failure = comms::Failure::LocalFull;
+    CHECK(overloaded.port.send(overloaded.key, ack) == comms::Post::Accepted);
+    overloaded.tx_executor.step(overloaded.now);
+    CHECK(!overloaded.session.active(overloaded.key) &&
+          overloaded.session.snapshot().failure == comms::Failure::LocalFull);
 }
 void captured_logs() {
     diagnostics::Record records[8]{};

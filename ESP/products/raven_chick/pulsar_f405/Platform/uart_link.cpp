@@ -14,7 +14,13 @@ Failure UartLink::write_packet(SessionKey route, const uint8_t *bytes, size_t si
         return Failure::Protocol;
     if (clock_.now() >= deadline)
         return Failure::SendDeadline;
-    return uart_.write(wire.data(), count) ? Failure::None : Failure::WriteError;
+    const auto result = uart_.write(wire.data(), count);
+    if (result == Uart::Write::Full)
+        return Failure::LocalFull;
+    if (result == Uart::Write::Accepted)
+        return Failure::None;
+    ++stats_.line_errors;
+    return Failure::WriteError;
 }
 
 void UartLink::accept(const uart::Frame &frame, uint64_t now) {
@@ -98,7 +104,8 @@ void UartLink::report(BenchSnapshot status, uint64_t now) {
     std::memcpy(diagnostic.text, text, sizeof(text));
     icd::Packet packet{icd::Type::Diagnostic};
     packet.body.set(diagnostic);
-    if (port_.send(key_, packet) == Post::Accepted)
+    const auto post = port_.send(key_, packet);
+    if (post == Post::Accepted || post == Post::Full)
         reported_ = status.request;
 }
 

@@ -148,5 +148,11 @@ tag 0x0102030405060708 a complete beacon is `7E 01 02 03 04 05 06 07 08 47 92 7E
 Payloads are at most 64 bytes, one ICD packet per frame. A worst-case escaped
 frame is 150 bytes. Invalid CRC, stuffing, oversize or a partial frame still open
 50 ms after its first body byte are discarded. A matching tag with malformed
-ICD closes the session. UART errors and full mandatory TX admission also close
+ICD closes the session. UART errors and refused mandatory writes also close
 it. A tag is generated from the boot nonce and local session generation.
+
+The link attempts one optional verification report per successful probe. If
+the TX inbox or UART ring cannot admit the entire report, the node skips it,
+increments `LinkStats::diagnostic_drops` and preserves the pending replies.
+This exception requires zero bytes accepted and a healthy transport. It never
+applies to a partial write, a line fault or a mandatory response.

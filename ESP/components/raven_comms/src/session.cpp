@@ -145,10 +145,13 @@ void Session::release(SendToken token) {
     if (s.generation == token.generation && terminal(s.phase))
         s.phase = SendPhase::Free;
 }
-void Session::finish_diagnostic(SessionKey key) {
+void Session::finish_diagnostic(SessionKey key, Failure result) {
     Guard g(*this);
-    if (g.active(key))
-        g.state.diagnostic_pending = false;
+    if (!g.active(key))
+        return;
+    g.state.diagnostic_pending = false;
+    if (result == Failure::LocalFull)
+        ++g.state.diagnostic_drops;
 }
 namespace {
 Post result(const runtime::DeliveryReport &report) {
@@ -165,14 +168,18 @@ Post CommunicationPort::send(SessionKey route, const icd::Packet &packet, SendTo
     if (!g.active(route))
         return Post::StaleRoute;
     const bool diagnostic = packet.type == icd::Type::Diagnostic;
-    if (diagnostic && g.state.diagnostic_pending)
+    if (diagnostic && g.state.diagnostic_pending) {
+        ++g.state.diagnostic_drops;
         return Post::Full;
+    }
     const auto posted =
         result(dispatcher_.deliver(runtime::destination(g.state.tx_endpoint),
                                    runtime::Message::make(outgoing(packet.type), packet.exchange,
                                                           Outbound{route, ticket, packet.body})));
     if (diagnostic && posted == Post::Accepted)
         g.state.diagnostic_pending = true;
+    if (diagnostic && posted == Post::Full)
+        ++g.state.diagnostic_drops;
     return posted;
 }
 Post CommunicationPort::receive(SessionKey route, const icd::Packet &packet, uint64_t now) {

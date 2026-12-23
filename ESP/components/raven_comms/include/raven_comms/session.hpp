@@ -60,6 +60,7 @@ class Session {
         bool peer_retired{true};
         bool diagnostic_pending{};
         uint32_t io_users{};
+        uint32_t diagnostic_drops{}; // capacity refusals over this slot's lifetime
         uint64_t opened_at{};
         std::array<SendRecord, 2> sends{};
     };
@@ -89,7 +90,7 @@ class Session {
     void finish(SendToken token, SessionKey key, uint64_t now, Failure failure);
     void cancel(SendToken token);
     void release(SendToken token);
-    void finish_diagnostic(SessionKey key);
+    void finish_diagnostic(SessionKey key, Failure result);
 
   private:
     mutable Mutex mutex_;

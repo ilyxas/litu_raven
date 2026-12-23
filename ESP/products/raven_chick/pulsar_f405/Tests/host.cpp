@@ -216,6 +216,29 @@ void dropped_proof() {
     require(f.node.stats().opened == 1, "healthy session torn down");
 }
 
+void diagnostic_pressure() {
+    for (auto result : {Uart::Write::Full, Uart::Write::Fault}) {
+        Fixture f;
+        f.send(f.begin());
+        require(f.node.bench().mode == Mode::Verified, "report before verification");
+        f.wire.write_result = result;
+        f.advance();
+        f.wire.write_result = Uart::Write::Accepted;
+        if (result == Uart::Write::Full) {
+            f.advance(3);
+            const auto stats = f.node.stats();
+            require(stats.diagnostic_drops == 1 && stats.line_errors == 0 && stats.opened == 1 &&
+                        f.node.bench().mode == Mode::Verified && f.wire.to_mc.empty(),
+                    "optional report retried or session closed");
+        } else {
+            f.advance();
+            require(f.node.stats().last_close == comms::Failure::WriteError &&
+                        f.node.stats().diagnostic_drops == 0 && f.node.bench().mode == Mode::Waiting,
+                    "line fault mistaken for optional congestion");
+        }
+    }
+}
+
 void timeouts() {
     Fixture f;
     f.wire.now = UINT32_MAX - 200;
@@ -229,10 +252,10 @@ void timeouts() {
     f.advance(5100);
     require(f.node.stats().opened == 3, "passive handshake deadline");
     Fixture stalled;
-    stalled.wire.blocked = true;
+    stalled.wire.write_result = Uart::Write::Fault;
     stalled.advance();
     require(stalled.node.stats().last_close == comms::Failure::WriteError, "blocked TX");
-    stalled.wire.blocked = false;
+    stalled.wire.write_result = Uart::Write::Accepted;
     stalled.verify(stalled.begin());
     diagnostics::Record record;
     require(stalled.node.journal().read(3, record) &&
@@ -247,5 +270,6 @@ int main() {
     preview();
     reconnect();
     dropped_proof();
+    diagnostic_pressure();
     timeouts();
 }

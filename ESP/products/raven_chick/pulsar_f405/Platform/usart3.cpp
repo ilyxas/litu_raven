@@ -79,16 +79,18 @@ bool Usart3::read(uint8_t *data, size_t capacity, size_t &count) {
     return ok;
 }
 
-bool Usart3::write(const uint8_t *data, size_t count) {
+Uart::Write Usart3::write(const uint8_t *data, size_t count) {
     taskENTER_CRITICAL();
-    const bool ok = count && count <= tx.free() && !line_error;
-    if (ok) {
+    const auto result = line_error || !count ? Write::Fault
+                        : count > tx.free()  ? Write::Full
+                                             : Write::Accepted;
+    if (result == Write::Accepted) {
         for (size_t i = 0; i < count; ++i)
             tx.put(data[i]);
         USART3->CR1 |= USART_CR1_TXEIE;
     }
     taskEXIT_CRITICAL();
-    return ok;
+    return result;
 }
 
 void Usart3::discard() {

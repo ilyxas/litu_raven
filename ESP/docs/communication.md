@@ -115,6 +115,12 @@ starts a new handshake. The node's TcpManager uses the DHCP gateway and backoff 
 250/500/1000/2000/5000 ms + jitter 0..100 ms; losing a live session also introduces a delay.
 A socket must close after a partial write; the remainder of a frame never continues in another session.
 
+At the shared PacketWriter boundary, `LocalFull` means a healthy transport refused
+the whole frame before accepting any bytes. Only an optional Diagnostic may be
+dropped on that result. Session counts capacity drops over the slot lifetime,
+including refused local admission. A partial write or line failure must never
+be classified as `LocalFull`. The TCP writer retains its fatal write-error path.
+
 The TCP memory profile uses send/window 2880, MSS 1440, a disabled out-of-order queue, and L2→L3 copy.
 Copying releases the shared Wi-Fi RX buffer before waiting for the socket consumer.
 `communication_profile.cmake` defines lwIP queue/write thresholds; the sole writer checks `select()`
