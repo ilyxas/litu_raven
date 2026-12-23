@@ -307,3 +307,24 @@ No firmware was flashed or executed on physical devices for this structural task
 Earlier BLE, TCP, soak, and resource measurements remain evidence for their recorded
 firmware revisions, not new hardware validation of this migration. Product firmware
 is not built because its implementation and project definitions have not started.
+
+## Pulsar F405 offline bench (December 23, 2026)
+
+[Build and reproduce](../products/raven_chick/pulsar_f405/README.md) with
+the product CMake project, independent of the ESP-IDF example. The host
+model connects two Raven peers, tests a fragmented UART stream, correlates
+the return-path probe and exercises local light expiry and release.
+The ARM fixture uses the generated binary and an independent wire codec.
+It boots FreeRTOS, injects UART bytes through USART3 interrupts, checks the
+verification report, forces an overrun and replays an obsolete frame.
+
+At `c31bf98`, the Linux host passed the three F405 tests and the four existing
+Raven tests both normally and with ASan/UBSan. With xPack Arm GCC 15.2.1-1.1,
+the MinSizeRel image used 23,664 bytes of Flash and 24,504 bytes of ordinary
+SRAM, including the 4,096-byte main stack reservation. Both Debug and MinSizeRel
+images passed the ARM fixture. The cached-source and fresh-source MinSizeRel
+binary images were byte-identical.
+
+The static memory figures in the linker map include the task stacks.
+They do not measure peak stack consumption, latency, electrical integrity or
+physical outputs. No hardware was connected or flashed for this verification.
