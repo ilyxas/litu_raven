@@ -42,6 +42,8 @@ class PeerService final : public runtime::Service {
                        uint64_t now);
     void readiness(PeerState::Write &state, PeerSlot &slot, icd::Readiness ready, icd::Reason reason,
                    uint64_t now);
+    void observe_request(PeerState::Write &state, PeerSlot &slot, icd::Readiness ready, icd::Reason reason,
+                         uint64_t now);
     void start_exchange(PeerState::Write &state, PeerSlot &slot, PendingExchange &pending, icd::Type type,
                         uint64_t now, const ProbeRequest *probe = nullptr);
     void attempt(PeerState::Write &state, PeerSlot &slot, PendingExchange &pending, uint64_t now);

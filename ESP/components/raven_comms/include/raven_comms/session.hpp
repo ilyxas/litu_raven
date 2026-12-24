@@ -1,9 +1,9 @@
 #pragma once
 #include "raven_core/dispatcher.hpp"
+#include "raven_core/mutex.hpp"
 #include "raven_icd/device_protocol.hpp"
 #include <array>
 #include <limits>
-#include <mutex>
 
 namespace raven::comms {
 struct SessionKey {
@@ -60,6 +60,7 @@ class Session {
         bool peer_retired{true};
         bool diagnostic_pending{};
         uint32_t io_users{};
+        uint32_t diagnostic_drops{}; // capacity refusals over this slot's lifetime
         uint64_t opened_at{};
         std::array<SendRecord, 2> sends{};
     };
@@ -69,7 +70,7 @@ class Session {
         bool active(SessionKey key) const { return state.phase == Phase::Open && state.key == key; }
 
       private:
-        std::unique_lock<std::mutex> lock_;
+        std::lock_guard<Mutex> lock_;
 
       public:
         State &state;
@@ -89,10 +90,10 @@ class Session {
     void finish(SendToken token, SessionKey key, uint64_t now, Failure failure);
     void cancel(SendToken token);
     void release(SendToken token);
-    void finish_diagnostic(SessionKey key);
+    void finish_diagnostic(SessionKey key, Failure result);
 
   private:
-    mutable std::mutex mutex_;
+    mutable Mutex mutex_;
     State state_{};
 };
 

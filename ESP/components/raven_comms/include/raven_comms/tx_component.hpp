@@ -12,6 +12,8 @@ struct Clock {
 // Owns framing and delivery of one encoded ICD packet within an absolute local
 // deadline. TCP owns an I/O lease; UART may use different frame boundaries.
 // Success means local transport acceptance, never remote semantic completion.
+// LocalFull is an atomic refusal of the whole frame on an otherwise healthy
+// transport. Partial writes and line faults must never return LocalFull.
 class PacketWriter {
   public:
     virtual ~PacketWriter() = default;

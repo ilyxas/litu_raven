@@ -1,6 +1,6 @@
 #include "raven_services/peer_service.hpp"
 #include <cassert>
-#include <cstdio>
+#include <charconv>
 
 namespace raven::services {
 using namespace comms;
@@ -11,6 +11,22 @@ constexpr uint64_t hello_retry_ms = 1000;
 constexpr uint64_t heartbeat_interval_ms = 1000;
 constexpr uint64_t passive_hello_timeout_ms = 5000;
 constexpr unsigned hello_attempt_limit = 3;
+// Keep the same journal text without pulling printf and its allocation
+// paths into a static-only target. Both fields fit in ten decimal digits.
+template <size_t N> void describe(char (&text)[N], const char *event, SessionKey route) {
+    static_assert(N >= 64);
+    char *out = text;
+    const auto append = [&](const char *s) {
+        while (*s && out < text + N - 1)
+            *out++ = *s++;
+    };
+    append(event);
+    append(" slot=");
+    out = std::to_chars(out, text + N - 1, route.slot).ptr;
+    append(" generation=");
+    out = std::to_chars(out, text + N - 1, route.generation).ptr;
+    *out = 0;
+}
 void observe_written(PendingExchange &pending, const SendRecord &progress) {
     if (pending.active && !pending.has_written && progress.phase == SendPhase::Written) {
         pending.has_written = true;
@@ -43,7 +59,10 @@ bool PeerService::register_peer(PeerState::Write &state, PeerSlot &slot,
     // Identity of an established transport binding is immutable.
     if (slot.established) {
         const auto &old = state.record(slot.peer_index).descriptor;
-        return old.device == descriptor.device && old.boot == descriptor.boot;
+        if (old.device != descriptor.device || old.boot != descriptor.boot || old.role != descriptor.role)
+            return false;
+        observe_request(state, slot, descriptor.readiness, descriptor.reason, now);
+        return true;
     }
     size_t selected = SIZE_MAX;
     for (size_t i = 0; i < state.capacity(); ++i) {
@@ -73,6 +92,15 @@ bool PeerService::register_peer(PeerState::Write &state, PeerSlot &slot,
     slot.next_heartbeat = now + heartbeat_interval_ms;
     readiness(state, slot, descriptor.readiness, descriptor.reason, now);
     return true;
+}
+void PeerService::observe_request(PeerState::Write &state, PeerSlot &slot, icd::Readiness ready,
+                                  icd::Reason reason, uint64_t now) {
+    // A bound peer can withdraw readiness immediately. Only a correlated
+    // response can restore it, even if an earlier Ready request is replayed.
+    if (ready == icd::Readiness::Ready)
+        state.record(slot.peer_index).last_seen = now;
+    else
+        readiness(state, slot, ready, reason, now);
 }
 void PeerService::readiness(PeerState::Write &state, PeerSlot &slot, icd::Readiness ready, icd::Reason reason,
                             uint64_t now) {
@@ -209,8 +237,7 @@ void PeerService::open_slot(PeerSlot &slot, SessionKey route, uint64_t now) {
     slot = {};
     slot.route = route;
     char text[64]{};
-    std::snprintf(text, sizeof(text), "open slot=%lu generation=%lu", (unsigned long)route.slot,
-                  (unsigned long)route.generation);
+    describe(text, "open", route);
     journal_.append(Event::LinkOpened, now, 0, 0, text);
 }
 void PeerService::close_slot(PeerState::Write &state, PeerSlot &slot, Failure failure, uint64_t now) {
@@ -237,8 +264,7 @@ void PeerService::close_slot(PeerState::Write &state, PeerSlot &slot, Failure fa
         boot = peer.descriptor.boot;
     }
     char text[80]{};
-    std::snprintf(text, sizeof(text), "%s slot=%lu generation=%lu", name(failure),
-                  (unsigned long)slot.route.slot, (unsigned long)slot.route.generation);
+    describe(text, name(failure), slot.route);
     journal_.append(Event::LinkLost, now, id, boot, text, 2);
     slot.established = false;
 }
@@ -357,10 +383,11 @@ void PeerService::on_message(const runtime::Message &message, uint64_t) {
             } else {
                 response.type = icd::Type::KeepAliveResponse;
                 response.exchange = message.request;
-                response.body.set(icd::Heartbeat{input.body.get<icd::Heartbeat>().origin_ms, now,
-                                                 state_.identity().reason, state_.identity().readiness, 0});
+                const auto heartbeat = input.body.get<icd::Heartbeat>();
+                response.body.set(icd::Heartbeat{heartbeat.origin_ms, now, state_.identity().reason,
+                                                 state_.identity().readiness, 0});
                 reply = true;
-                state.record(slot.peer_index).last_seen = now;
+                observe_request(state, slot, heartbeat.readiness, heartbeat.reason, now);
             }
         } else {
             PendingExchange *match = nullptr;

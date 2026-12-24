@@ -2,7 +2,7 @@
 
 namespace raven::services {
 bool PeerState::peer(size_t index, PeerRecord &value) const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     if (index >= capacity_ || !records_[index].descriptor.device)
         return false;
     value = records_[index];
@@ -12,7 +12,7 @@ bool PeerState::peer(size_t index, PeerRecord &value) const {
     return true;
 }
 uint32_t PeerState::stale_messages() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     return stale_;
 }
 } // namespace raven::services

@@ -1,7 +1,7 @@
 #pragma once
+#include "raven_core/mutex.hpp"
 #include "raven_services/peer_contracts.hpp"
 #include <cassert>
-#include <mutex>
 
 namespace raven::services {
 // Canonical peer knowledge, independent of PeerService behavior. Composition
@@ -35,7 +35,7 @@ class PeerState {
         void note_stale() { ++state_.stale_; }
 
       private:
-        std::unique_lock<std::mutex> lock_;
+        std::lock_guard<Mutex> lock_;
         PeerState &state_;
     };
 
@@ -45,7 +45,7 @@ class PeerState {
     size_t capacity_;
     const comms::Session *sessions_;
     size_t session_count_;
-    mutable std::mutex mutex_;
+    mutable Mutex mutex_;
     uint32_t stale_{};
 };
 } // namespace raven::services

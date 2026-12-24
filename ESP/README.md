@@ -7,7 +7,8 @@ A reusable architecture, a device-communication reference example, and separate 
 - `examples/device_communication/mc` — independent ESP-IDF project for ESP32-S3, Wi-Fi AP/TCP server and the `Raven-BLE` service console.
 - `examples/device_communication/node` — independent ESP-IDF project for ESP32/ESP32-S3, Wi-Fi STA/TCP client. The camera is not initialized yet.
 - `examples/device_communication/components/bootstrap` — reference composition, identity, endpoint assignment, lifetimes, and profile Kconfig. It is local to this example.
-- `products/raven_chick/chick_mc` and `chick_body` — reserved independent product projects, each with its own `Bootstrap`, `Activities`, `Services`, and `Configuration`. Only directory placeholders exist; product firmware and build definitions are not implemented.
+- [products/raven_chick/pulsar_f405](products/raven_chick/pulsar_f405/README.md) — SpeedyBee F405 AIO CMake target, offline Raven MC/node model and ARM binary bench.
+- `products/raven_chick/chick_mc` and `chick_body` — reserved independent product projects, each with its own `Bootstrap`, `Activities`, `Services`, and `Configuration`. These two ESP-IDF projects are still placeholders.
 - `tests` — host/platform contract checks and hardware validation utilities.
 - `tools`, `cmake`, and `docs` — build helper, communication profile settings, and specifications/technical documentation.
 

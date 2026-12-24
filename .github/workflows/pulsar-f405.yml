@@ -1,0 +1,67 @@
+name: Pulsar F405
+on:
+  pull_request:
+    branches: [product_raven_chick]
+    paths: ['ESP/components/**', 'ESP/products/raven_chick/pulsar_f405/**', '.github/workflows/pulsar-f405.yml']
+  push:
+    branches: [product_raven_chick]
+    paths: ['ESP/components/**', 'ESP/products/raven_chick/pulsar_f405/**', '.github/workflows/pulsar-f405.yml']
+permissions:
+  contents: read
+env:
+  PRODUCT: ESP/products/raven_chick/pulsar_f405
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test both Raven peers on the host
+        run: |
+          cmake -S "$PRODUCT" -B build/model -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
+          cmake --build build/model --parallel 2
+          ctest --test-dir build/model --output-on-failure --timeout 30
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the pinned ARM cross compiler and emulator
+        working-directory: ${{ runner.temp }}
+        run: |
+          release=15.2.1-1.1
+          curl -fsSL --retry 3 -o arm.tar.gz \
+            "https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v$release/xpack-arm-none-eabi-gcc-$release-linux-x64.tar.gz"
+          echo "da6a49ad4003944b823c6c93702a8787c922ab34bd7e918ec0eaf6933a9b1ff6  arm.tar.gz" | sha256sum -c -
+          tar -xzf arm.tar.gz
+          echo "$PWD/xpack-arm-none-eabi-gcc-$release/bin" >> "$GITHUB_PATH"
+          python -m pip install unicorn==2.1.4
+      - name: Cross-compile and boot the binary on a simulated Cortex-M4
+        run: |
+          cmake -S "$PRODUCT" -B build/arm -DCMAKE_BUILD_TYPE=MinSizeRel \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/$PRODUCT/Configuration/arm-none-eabi.cmake"
+          cmake --build build/arm --parallel 2
+          arm-none-eabi-nm build/arm/pulsar_f405.elf > build/symbols.txt
+          if grep -E ' (malloc|_malloc_r|_sbrk|pvPortMalloc|_Znwj|_Znaj)$' build/symbols.txt; then
+            echo 'Unexpected heap dependency in the static target'
+            exit 1
+          fi
+          python "$PRODUCT/Tests/arm_bench.py" build/arm/pulsar_f405.bin
+      - name: Connect a native Raven MC to the running ARM image and break the link
+        run: |
+          cmake -S "$PRODUCT" -B build/peer -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build/peer --target pulsar_mc_fixture --parallel 2
+          python -B "$PRODUCT/Tests/link_bench.py" build/arm/pulsar_f405.bin build/peer/pulsar_mc_fixture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulsar-f405-bench
+          if-no-files-found: error
+          path: |
+            build/arm/pulsar_f405.elf
+            build/arm/pulsar_f405.bin
+            build/arm/pulsar_f405.hex
+            build/arm/pulsar_f405.map

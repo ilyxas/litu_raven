@@ -26,7 +26,9 @@ at most one optional diagnostic; SDK Log V1/V2 fragments; transport-independent 
 full logs text. Five additional regressions cover per-ticket failure reasons across
 session retirement, mandatory probe-result backpressure (completion/unknown peer/busy),
 RTT without a tick, RTT unavailable before Written, and the response deadline without
-a tick: 22 scenarios in this executable.
+a tick. A further scenario covers readiness withdrawal by a bound peer, conflicting
+boot IDs and replayed Ready requests. The diagnostic test also distinguishes
+atomic capacity refusal from a failed write. Total of 23 communication scenarios.
 
 The `service_contract_test` executable adds three scenarios: independent State snapshots
 across close/reuse, concurrent snapshot consistency, and DiagnosticsService using State
@@ -44,7 +46,7 @@ On Linux, `tcp_receive_test` compiles the production TCP channel and RX loop wit
 thin SDK stubs and POSIX sockets. Two scenarios cover a real receive timeout,
 injected retryable/fatal errno values, EOF, partial-frame expiry, I/O lease release,
 peer retirement, and generation reuse. FreeRTOS scheduling and actual lwIP behavior
-are verified separately on hardware. Total: 27 scenarios on Windows, 29 on Linux.
+are verified separately on hardware. The suite defines 28 scenarios on Windows and 30 on Linux.
 
 `RAVEN_TCP_BOARD_PROBE=y` in a **node test build** replaces the ordinary composition with a test client.
 `RAVEN_VALIDATION_MONITOR=y` adds UART snapshots every 10 seconds and an additional task with a
@@ -307,3 +309,42 @@ No firmware was flashed or executed on physical devices for this structural task
 Earlier BLE, TCP, soak, and resource measurements remain evidence for their recorded
 firmware revisions, not new hardware validation of this migration. Product firmware
 is not built because its implementation and project definitions have not started.
+
+## Pulsar F405 offline bench (December 23, 2026)
+
+[Build and reproduce](../products/raven_chick/pulsar_f405/README.md) with
+the product CMake project, independent of the ESP-IDF example. The host
+model connects two Raven peers, tests a fragmented UART stream, correlates
+the return-path probe and exercises local light expiry and release.
+The ARM fixture uses the generated binary and an independent wire codec.
+It boots FreeRTOS, injects UART bytes through USART3 interrupts, checks the
+verification report, forces an overrun and replays an obsolete frame.
+The link fixture connects the native C++ MC to the emulated ARM binary,
+checks bidirectional heartbeats and drops the MC without a UART error.
+The same running F405 must resume discovery, ignore the old Hello and
+establish a new session with a fresh MC on a fragmented byte stream.
+
+At `c31bf98`, the Linux host passed the three F405 tests and the four existing
+Raven tests both normally and with ASan/UBSan. With xPack Arm GCC 15.2.1-1.1,
+the MinSizeRel image used 23,664 bytes of Flash and 24,504 bytes of ordinary
+SRAM, including the 4,096-byte main stack reservation. Both Debug and MinSizeRel
+images passed the ARM fixture. The cached-source and fresh-source MinSizeRel
+binary images were byte-identical.
+
+After the PR #7 review, both ARM profiles passed the paced USART3 and
+two-peer fixtures. The MC restarted with the same device ID and a different
+boot ID. The MinSizeRel build used 23,928 bytes of Flash and 24,560 bytes
+of static SRAM including MSP. The host suite covers same-tick proof and
+release, invalid Latest replacements, expiry in the Inbox and recovery from
+NotReady. The SDK-independent tests also passed with ASan and UBSan on Linux.
+
+The ARM pressure fixture limits TX interrupts to 11 or 12 bytes per tick.
+With the scripted burst of 18 acknowledged KeepAlive requests, 36 mandatory
+replies arrived intact, the optional report was skipped and the next request
+succeeded on the same tag. Delaying the proof response one tick allowed the
+report to fit. At 19 requests a mandatory reply no longer fit and discovery
+restarted on a new tag. These counts depend on frame stuffing and timing.
+
+The static memory figures in the linker map include the task stacks.
+They do not measure peak stack consumption, latency, electrical integrity or
+physical outputs. No hardware was connected or flashed for this verification.

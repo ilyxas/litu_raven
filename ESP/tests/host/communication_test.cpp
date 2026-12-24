@@ -284,6 +284,34 @@ void exchange() {
     CHECK(p.mc.sink.results == 1 && p.mc.sink.last.outcome == services::Outcome::Succeeded);
     CHECK(p.mc.sink.last.console_generation == 4 && p.mc.sink.last.request == 5);
 }
+void readiness_updates() {
+    Pair pair;
+    pair.ready();
+    auto &node = pair.node;
+    services::PeerRecord peer{};
+    const auto post = [&](icd::Packet packet) {
+        CHECK(node.port.receive(node.key, packet, node.now) == comms::Post::Accepted);
+        node.service_executor.step(node.now);
+        CHECK(node.state.peer(0, peer));
+    };
+    icd::Packet hello{icd::Type::HelloRequest, true, 91};
+    icd::Hello descriptor{pair.mc.state.identity(), 222};
+    descriptor.device.readiness = icd::Readiness::NotReady;
+    descriptor.device.reason = icd::Reason::Initializing;
+    ++descriptor.device.boot;
+    hello.body.set(descriptor);
+    post(hello);
+    CHECK(peer.status == services::PeerStatus::Ready); // conflicting boot cannot revoke a live peer
+    --descriptor.device.boot;
+    hello.body.set(descriptor);
+    post(hello);
+    CHECK(peer.status == services::PeerStatus::NotReady &&
+          peer.descriptor.reason == icd::Reason::Initializing);
+    hello.body.set(icd::Hello{pair.mc.state.identity(), 230});
+    post(hello);
+    CHECK(peer.status == services::PeerStatus::NotReady); // a replay cannot restore readiness
+    CHECK(node.session.active(node.key));
+}
 void timing() {
     Device mc(icd::Role::MissionComputer, 1);
     mc.link.drop = true;
@@ -582,6 +610,7 @@ void diagnostic_bound() {
     event.type = icd::Type::Diagnostic;
     CHECK(d.port.send(d.key, event) == comms::Post::Accepted);
     CHECK(d.port.send(d.key, event) == comms::Post::Full);
+    CHECK(d.session.snapshot().diagnostic_drops == 1);
     icd::Packet ack{};
     ack.type = icd::Type::Receipt;
     ack.exchange = 8;
@@ -589,7 +618,23 @@ void diagnostic_bound() {
     CHECK(d.port.send(d.key, ack) == comms::Post::Accepted);
     d.tx_executor.step(d.now);
     CHECK(d.port.send(d.key, event) == comms::Post::Accepted);
-    CHECK(d.tx.inbox.pending() == 2); // optional traffic leaves room for receipts
+    CHECK(d.tx.inbox.pending() == 2);           // optional traffic leaves room for receipts
+    d.tx_executor.step(d.now);                  // receipt
+    d.link.failure = comms::Failure::LocalFull; // zero bytes admitted
+    d.tx_executor.step(d.now);
+    CHECK(d.session.active(d.key) && !d.session.snapshot().diagnostic_pending);
+    CHECK(d.session.snapshot().diagnostic_drops == 2);
+    CHECK(d.port.send(d.key, event) == comms::Post::Accepted);
+    d.link.failure = comms::Failure::WriteError;
+    d.tx_executor.step(d.now);
+    CHECK(!d.session.active(d.key) && d.session.snapshot().failure == comms::Failure::WriteError);
+
+    Device overloaded(icd::Role::Node, 5);
+    overloaded.link.failure = comms::Failure::LocalFull;
+    CHECK(overloaded.port.send(overloaded.key, ack) == comms::Post::Accepted);
+    overloaded.tx_executor.step(overloaded.now);
+    CHECK(!overloaded.session.active(overloaded.key) &&
+          overloaded.session.snapshot().failure == comms::Failure::LocalFull);
 }
 void captured_logs() {
     diagnostics::Record records[8]{};
@@ -806,6 +851,7 @@ int main() {
     core();
     framing();
     exchange();
+    readiness_updates();
     timing();
     response_before_written();
     stale_generation();
@@ -824,5 +870,5 @@ int main() {
     probe_rtt_without_tick();
     probe_rtt_before_written();
     response_deadline_without_tick();
-    std::puts("PASS 22 communication scenarios");
+    std::puts("PASS 23 communication scenarios");
 }

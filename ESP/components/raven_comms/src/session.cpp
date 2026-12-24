@@ -40,11 +40,11 @@ void Session::close(SessionKey key, Failure reason) {
     }
 }
 Session::State Session::snapshot() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     return state_;
 }
 bool Session::active(SessionKey key) const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     return state_.phase == Phase::Open && state_.key == key;
 }
 bool Session::acquire_io(SessionKey key) {
@@ -81,7 +81,7 @@ SendToken Session::reserve(SessionKey key, uint32_t exchange, icd::Type type, ui
     return {};
 }
 SendRecord Session::progress(SendToken token) const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<Mutex> lock(mutex_);
     if (token.slot < state_.sends.size() && state_.sends[token.slot].generation == token.generation)
         return state_.sends[token.slot];
     SendRecord invalid{};
@@ -145,10 +145,13 @@ void Session::release(SendToken token) {
     if (s.generation == token.generation && terminal(s.phase))
         s.phase = SendPhase::Free;
 }
-void Session::finish_diagnostic(SessionKey key) {
+void Session::finish_diagnostic(SessionKey key, Failure result) {
     Guard g(*this);
-    if (g.active(key))
-        g.state.diagnostic_pending = false;
+    if (!g.active(key))
+        return;
+    g.state.diagnostic_pending = false;
+    if (result == Failure::LocalFull)
+        ++g.state.diagnostic_drops;
 }
 namespace {
 Post result(const runtime::DeliveryReport &report) {
@@ -165,14 +168,18 @@ Post CommunicationPort::send(SessionKey route, const icd::Packet &packet, SendTo
     if (!g.active(route))
         return Post::StaleRoute;
     const bool diagnostic = packet.type == icd::Type::Diagnostic;
-    if (diagnostic && g.state.diagnostic_pending)
+    if (diagnostic && g.state.diagnostic_pending) {
+        ++g.state.diagnostic_drops;
         return Post::Full;
+    }
     const auto posted =
         result(dispatcher_.deliver(runtime::destination(g.state.tx_endpoint),
                                    runtime::Message::make(outgoing(packet.type), packet.exchange,
                                                           Outbound{route, ticket, packet.body})));
     if (diagnostic && posted == Post::Accepted)
         g.state.diagnostic_pending = true;
+    if (diagnostic && posted == Post::Full)
+        ++g.state.diagnostic_drops;
     return posted;
 }
 Post CommunicationPort::receive(SessionKey route, const icd::Packet &packet, uint64_t now) {

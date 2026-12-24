@@ -1,6 +1,6 @@
 # LITU / Raven: Continuation Context
 
-Updated: November 28, 2026.
+Updated December 23, 2026.
 
 This is the entry point after an extended architectural discussion. It preserves the meaning of agreements, not a transcript or an independent implementation assignment. The current user request determines the work; new explicit instructions may change decisions recorded here.
 
@@ -66,7 +66,23 @@ HALT is an example of such a message in this discussion. The architecture does n
 
 A new target changes the current intent: movement need not finish the previous maneuver before applying it. Both API forms were agreed: finite operations with an outcome, including supersession, and continuing control with an updated target, such as a joystick. Specific target-compatibility rules belong to the service contract.
 
-## Current stage: RavenChick product structure
+## Current stage — Pulsar F405 bench
+
+The [Pulsar F405 target](../ESP/products/raven_chick/pulsar_f405/README.md) builds
+the Raven node for SpeedyBee F405 AIO and for the host. See
+[ADR-005](../ESP/docs/adr/0005-pulsar-f405.md) for the architectural boundary.
+The reference ESP applications and the reserved product ESP projects remain separate.
+The host models the MC with the same PeerService. The first target is a verified
+two-way UART link. Contact samples and the four virtual light levels are local to
+the bench. The watch, a physical ESP32-S3 MC, the IMU, ESCs and motors are outside
+this step. Do not infer that any board has been connected or flashed from an
+emulator run. The bench uses separate USB power, independent of the LiPo input.
+
+For every pull request, follow the [architecture review rule](../AGENTS.md#architecture-review-before-every-pr).
+Record the actual evidence in the PR. Bring any proposed change to an axiom to
+Ilya separately with project-wide justification.
+
+## Completed stage — RavenChick product structure
 
 Device communication reached `main` through PR #4 into `dev_rnd` and PR #5 into `main`
 (`1edceb5`). The product direction starts from that main commit: `product_raven_chick`

@@ -1,6 +1,6 @@
 #pragma once
 #include "raven_core/message.hpp"
-#include <mutex>
+#include "raven_core/mutex.hpp"
 
 namespace raven::runtime {
 // Fixed storage. Critical and latest-value slots are reserved at subscription
@@ -25,7 +25,7 @@ class Inbox {
         Message message{};
     };
     bool take_slot(Message &message, Policy policy);
-    mutable std::mutex mutex_;
+    mutable Mutex mutex_;
     std::array<Subscription, 8> subscriptions_{};
     size_t subscription_count_{};
     std::array<Message, capacity> queue_{};

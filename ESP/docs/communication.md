@@ -102,6 +102,14 @@ Hello/KeepAlive are domain-idempotent: a repeated Hello preserves the binding an
 a repeated KeepAlive returns fresh status. A completed exchange is not reopened. An exactly-once
 operation journal and universal deduplication cache were not added; a different contract may require them.
 
+The first valid Hello establishes readiness. Within a binding, a NotReady
+KeepAliveRequest or matching repeated Hello withdraws readiness immediately.
+Device, boot and role must still match for a repeated Hello. A Ready request
+updates last-seen time only. Restoring readiness requires a Ready response to
+a current KeepAlive with matching session, exchange and origin. A matching
+NotReady response also withdraws readiness. A live connection can therefore
+remain available for recovery while the peer is NotReady.
+
 ## Overload and recovery
 
 All current outbound messages use Ordered. Diagnostic additionally permits at most one pending
@@ -114,6 +122,12 @@ Sending without an Open route is rejected; no disconnected queue accumulates dat
 starts a new handshake. The node's TcpManager uses the DHCP gateway and backoff of
 250/500/1000/2000/5000 ms + jitter 0..100 ms; losing a live session also introduces a delay.
 A socket must close after a partial write; the remainder of a frame never continues in another session.
+
+At the shared PacketWriter boundary, `LocalFull` means a healthy transport refused
+the whole frame before accepting any bytes. Only an optional Diagnostic may be
+dropped on that result. Session counts capacity drops over the slot lifetime,
+including refused local admission. A partial write or line failure must never
+be classified as `LocalFull`. The TCP writer retains its fatal write-error path.
 
 The TCP memory profile uses send/window 2880, MSS 1440, a disabled out-of-order queue, and L2→L3 copy.
 Copying releases the shared Wi-Fi RX buffer before waiting for the socket consumer.
